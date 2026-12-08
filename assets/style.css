@@ -1,0 +1,45 @@
+/* The app will populate these variables from .streamlit/config.toml. */
+.wear-card {
+    background: var(--wear-surface);
+    border-radius: 1rem;
+    box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / 18%);
+    padding: 1rem;
+    transition: transform 160ms ease, box-shadow 160ms ease;
+}
+
+.wear-card:hover {
+    box-shadow: 0 0.75rem 2rem rgb(0 0 0 / 25%);
+    transform: translateY(-2px);
+}
+
+.wear-muted {
+    color: var(--wear-text);
+    opacity: 0.68;
+}
+
+.wear-badge {
+    border: 1px solid currentColor;
+    border-radius: 999px;
+    color: var(--wear-accent);
+    display: inline-block;
+    font-size: 0.75rem;
+    padding: 0.2rem 0.6rem;
+}
+
+.wear-color-dot {
+    border: 1px solid var(--wear-text);
+    border-radius: 50%;
+    display: inline-block;
+    height: 0.75rem;
+    width: 0.75rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .wear-card {
+        transition: none;
+    }
+
+    .wear-card:hover {
+        transform: none;
+    }
+}
