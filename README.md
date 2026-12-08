@@ -1,7 +1,16 @@
-WeAR – your local wardrobe assistant
+# WeAR - your local wardrobe assistant by ARF
 
-## Status
+WeAR is being built as a private wardrobe assistant that will run on your own
+computer. The long-term plan is to use Ollama for local AI, Streamlit for the
+browser interface, and SQLite for saved wardrobe and event information.
 
-Step 1 defines the configuration, theme, and proposed initial database schema.
-The app, database initialization, backups, and import/export are not implemented yet.
-The app will load the CSS and supply its color variables from the Streamlit theme.
+## What works today
+
+This project is still being built step by step. At this stage, it contains the
+database structure and helper code, but it does **not** have the wardrobe app
+screen yet.
+
+You can install the Python packages and run the database tests. There is no
+`app.py` yet, so `streamlit run app.py` will not work at this stage. The Ollama
+models are not needed for the current database tests.
+
