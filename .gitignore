@@ -1,0 +1,3 @@
+TestDataUploads/
+*.db
+__pycache__/
