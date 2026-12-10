@@ -56,3 +56,25 @@ def initialize_database() -> None:
         with connection:
             connection.execute("BEGIN IMMEDIATE")
             _initialize_tables(connection)
+
+
+def get_vision_model() -> str | None:
+    with closing(sqlite3.connect(DATABASE_PATH)) as connection:
+        row = connection.execute(
+            "SELECT value FROM settings WHERE key = ?", ("vision_model",)
+        ).fetchone()
+    return row[0] if row else None
+
+
+def set_vision_model(model: str) -> None:
+    if not model.strip():
+        raise ValueError("Vision model name cannot be empty.")
+    with closing(sqlite3.connect(DATABASE_PATH)) as connection:
+        with connection:
+            connection.execute(
+                """
+                INSERT INTO settings (key, value) VALUES (?, ?)
+                ON CONFLICT(key) DO UPDATE SET value = excluded.value
+                """,
+                ("vision_model", model),
+            )
