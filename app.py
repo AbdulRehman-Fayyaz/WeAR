@@ -2,12 +2,15 @@ from pathlib import Path
 
 import streamlit as st
 
+from database import initialize_database
+
 
 PROJECT_DIR = Path(__file__).resolve().parent
 UPLOADS_DIR = PROJECT_DIR / "TestDataUploads"
 UPLOADS_DIR.mkdir(exist_ok=True)
 
 st.set_page_config(page_title="WeAR Wardrobe", page_icon="W", layout="wide")
+initialize_database()
 
 st.markdown(
     """
