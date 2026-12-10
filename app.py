@@ -1,8 +1,11 @@
 from pathlib import Path
 
+import httpx
+import ollama
 import streamlit as st
 
-from database import initialize_database
+from ai_helper import get_installed_models
+from database import get_vision_model, initialize_database, set_vision_model
 
 
 PROJECT_DIR = Path(__file__).resolve().parent
@@ -105,7 +108,6 @@ st.markdown(
     .wear-dashboard h2 { color: #20332f; font-size: 1.2rem; letter-spacing: -.025em; margin: 1rem 0 .35rem; padding: 0; }
     .wear-card p { color: #708178; font-size: .9rem; line-height: 1.5; margin: 0; }
     .wear-card-note { margin-top: auto; padding-top: 1rem; color: #73917a; font-size: .75rem; font-weight: 650; }
-    .wear-footer { margin-top: 1.5rem; color: #889990; font-size: .75rem; }
     @media (max-width: 640px) {
         [data-testid="stMainBlockContainer"] { padding: 1rem 1rem 2rem; }
         .wear-intro { padding: 1.6rem 0 1.3rem; }
@@ -168,15 +170,47 @@ st.markdown(
                     <div class="wear-icon blue" aria-hidden="true">
                         <svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>
                     </div>
-                    <span class="wear-status">Coming soon</span>
+                    <span class="wear-status">Configure below</span>
                 </div>
                 <h2>Settings</h2>
-                <p>Make WeAR feel right for you.</p>
+                <p>Choose your local Ollama vision model below.</p>
                 <div class="wear-card-note">Your space, your preferences</div>
             </section>
         </div>
-        <div class="wear-footer">Thoughtfully made for your everyday.</div>
     </main>
     """,
     unsafe_allow_html=True,
 )
+
+st.subheader("Settings")
+st.caption(
+    "Choose a local vision-capable model. The list may include text-only or cloud models."
+)
+saved_model = get_vision_model()
+if saved_model:
+    st.write(f"Saved vision model: {saved_model}")
+else:
+    st.info("No vision model is saved yet.")
+
+try:
+    available_models = get_installed_models()
+except (ConnectionError, httpx.RequestError, ollama.ResponseError, ValueError) as error:
+    st.error(f"Could not load Ollama models. Make sure Ollama is running locally. Details: {error}")
+else:
+    if not available_models:
+        st.info("No models are installed in Ollama. Install a vision model, then refresh this page.")
+    else:
+        if saved_model and saved_model not in available_models:
+            st.warning("The saved model is not in Ollama's installed model list. Choose an available model.")
+
+        def save_model_selection() -> None:
+            set_vision_model(st.session_state["vision_model_selection"])
+
+        st.selectbox(
+            "Vision model",
+            available_models,
+            index=available_models.index(saved_model) if saved_model in available_models else None,
+            placeholder="Choose an installed model",
+            key="vision_model_selection",
+            on_change=save_model_selection,
+        )
