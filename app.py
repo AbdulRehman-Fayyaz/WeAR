@@ -9,22 +9,171 @@ UPLOADS_DIR.mkdir(exist_ok=True)
 
 st.set_page_config(page_title="WeAR Wardrobe", page_icon="W", layout="wide")
 
-st.title("WeAR Wardrobe")
-
-page = st.sidebar.radio(
-    "Navigate",
-    ["Add Clothes", "My Wardrobe", "Outfit Suggestions", "Settings"],
+st.markdown(
+    """
+    <style>
+    .stApp, [data-testid="stAppViewContainer"] {
+        background: #f5f7f3;
+        color: #20332f;
+    }
+    [data-testid="stHeader"] { background: transparent; }
+    [data-testid="stMainBlockContainer"] {
+        max-width: 1180px;
+        padding: 2rem 2rem 3rem;
+    }
+    .wear-dashboard {
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        color: #20332f;
+    }
+    .wear-topbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem;
+        padding-bottom: 1.5rem;
+        border-bottom: 1px solid #dfe7df;
+    }
+    .wear-brand { display: flex; align-items: center; gap: .75rem; }
+    .wear-brand-mark {
+        display: grid;
+        place-items: center;
+        width: 42px;
+        height: 42px;
+        border-radius: 14px;
+        background: #294d42;
+        color: #fff;
+        font-size: 1.3rem;
+        font-weight: 800;
+    }
+    .wear-brand-name { font-size: 1.25rem; font-weight: 750; letter-spacing: -.04em; }
+    .wear-brand-caption { color: #74877e; font-size: .73rem; }
+    .wear-local {
+        border: 1px solid #d9e6da;
+        border-radius: 99px;
+        padding: .45rem .8rem;
+        color: #47705a;
+        background: #edf5eb;
+        font-size: .75rem;
+        font-weight: 650;
+    }
+    .wear-intro { padding: 2.2rem 0 1.7rem; }
+    .wear-eyebrow {
+        color: #66836e;
+        font-size: .7rem;
+        font-weight: 750;
+        letter-spacing: .14em;
+        text-transform: uppercase;
+    }
+    .wear-dashboard h1 {
+        color: #20332f;
+        font-size: clamp(2.2rem, 5vw, 3.5rem);
+        line-height: 1.1;
+        letter-spacing: -.055em;
+        margin: .55rem 0 .65rem;
+        padding: 0;
+    }
+    .wear-intro p { color: #687b72; font-size: 1rem; margin: 0; }
+    .wear-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+    .wear-card {
+        display: flex;
+        flex-direction: column;
+        min-height: 205px;
+        padding: 1.35rem 1.5rem;
+        border: 1px solid #e2eae1;
+        border-radius: 20px;
+        background: #fff;
+        box-shadow: 0 8px 26px rgba(34, 60, 45, .035);
+    }
+    .wear-card-top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+    .wear-icon {
+        display: grid;
+        place-items: center;
+        width: 44px;
+        height: 44px;
+        border-radius: 14px;
+        color: #3e6952;
+        background: #e8f2e7;
+    }
+    .wear-icon svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+    .wear-icon.peach { color: #a45b48; background: #faeee8; }
+    .wear-icon.lavender { color: #78619c; background: #f0ecf7; }
+    .wear-icon.blue { color: #53738b; background: #eaf1f5; }
+    .wear-status { color: #83938a; font-size: .7rem; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; }
+    .wear-dashboard h2 { color: #20332f; font-size: 1.2rem; letter-spacing: -.025em; margin: 1rem 0 .35rem; padding: 0; }
+    .wear-card p { color: #708178; font-size: .9rem; line-height: 1.5; margin: 0; }
+    .wear-card-note { margin-top: auto; padding-top: 1rem; color: #73917a; font-size: .75rem; font-weight: 650; }
+    .wear-footer { margin-top: 1.5rem; color: #889990; font-size: .75rem; }
+    @media (max-width: 640px) {
+        [data-testid="stMainBlockContainer"] { padding: 1rem 1rem 2rem; }
+        .wear-intro { padding: 1.6rem 0 1.3rem; }
+        .wear-grid { grid-template-columns: 1fr; }
+        .wear-card { min-height: 180px; }
+    }
+    </style>
+    <main class="wear-dashboard">
+        <div class="wear-topbar">
+            <div class="wear-brand">
+                <div class="wear-brand-mark" aria-hidden="true">W</div>
+                <div>
+                    <div class="wear-brand-name">WeAR</div>
+                    <div class="wear-brand-caption">YOUR WARDROBE, SIMPLIFIED</div>
+                </div>
+            </div>
+            <div class="wear-local">Made for your computer</div>
+        </div>
+        <div class="wear-intro">
+            <div class="wear-eyebrow">A little more you, every day</div>
+            <h1>Welcome to your wardrobe.</h1>
+            <p>A calmer space for your clothes and the outfits you love.</p>
+        </div>
+        <div class="wear-grid">
+            <section class="wear-card">
+                <div class="wear-card-top">
+                    <div class="wear-icon peach" aria-hidden="true">
+                        <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+                    </div>
+                    <span class="wear-status">Coming soon</span>
+                </div>
+                <h2>Add Clothes</h2>
+                <p>Bring your favorite pieces together in one place.</p>
+                <div class="wear-card-note">Your collection starts here</div>
+            </section>
+            <section class="wear-card">
+                <div class="wear-card-top">
+                    <div class="wear-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24"><path d="m8 4 4 2 4-2 4 4-3 3v8H7v-8L4 8l4-4Z"/><path d="M10 5a2 2 0 0 0 4 0"/></svg>
+                    </div>
+                    <span class="wear-status">Coming soon</span>
+                </div>
+                <h2>My Wardrobe</h2>
+                <p>See everything you own, neatly organized.</p>
+                <div class="wear-card-note">A home for your clothes</div>
+            </section>
+            <section class="wear-card">
+                <div class="wear-card-top">
+                    <div class="wear-icon lavender" aria-hidden="true">
+                        <svg viewBox="0 0 24 24"><path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3Z"/><path d="M19 15v4M17 17h4"/></svg>
+                    </div>
+                    <span class="wear-status">Coming soon</span>
+                </div>
+                <h2>Outfit Suggestions</h2>
+                <p>Find fresh combinations from the pieces you already have.</p>
+                <div class="wear-card-note">A little inspiration awaits</div>
+            </section>
+            <section class="wear-card">
+                <div class="wear-card-top">
+                    <div class="wear-icon blue" aria-hidden="true">
+                        <svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>
+                    </div>
+                    <span class="wear-status">Coming soon</span>
+                </div>
+                <h2>Settings</h2>
+                <p>Make WeAR feel right for you.</p>
+                <div class="wear-card-note">Your space, your preferences</div>
+            </section>
+        </div>
+        <div class="wear-footer">Thoughtfully made for your everyday.</div>
+    </main>
+    """,
+    unsafe_allow_html=True,
 )
-
-if page == "Add Clothes":
-    st.header("Add Clothes")
-    st.write("Add clothing items to your local wardrobe.")
-elif page == "My Wardrobe":
-    st.header("My Wardrobe")
-    st.write("Your saved clothing items will appear here.")
-elif page == "Outfit Suggestions":
-    st.header("Outfit Suggestions")
-    st.write("Outfit ideas based on your wardrobe will appear here.")
-else:
-    st.header("Settings")
-    st.write("Wardrobe app settings will appear here.")
