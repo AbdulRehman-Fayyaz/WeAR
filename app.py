@@ -1,15 +1,24 @@
 from pathlib import Path
+import sqlite3
+from uuid import uuid4
 
 import httpx
 import ollama
+from PIL import Image
 import streamlit as st
 
-from ai_helper import get_installed_models
-from database import get_vision_model, initialize_database, set_vision_model
+from ai_helper import analyze_clothing_image, get_installed_models
+from database import (
+    get_categories,
+    get_vision_model,
+    initialize_database,
+    save_clothing_item,
+    set_vision_model,
+)
 
 
 PROJECT_DIR = Path(__file__).resolve().parent
-UPLOADS_DIR = PROJECT_DIR / "TestDataUploads"
+UPLOADS_DIR = PROJECT_DIR / "uploads"
 UPLOADS_DIR.mkdir(exist_ok=True)
 
 st.set_page_config(page_title="WeAR Wardrobe", page_icon="W", layout="wide")
@@ -137,10 +146,10 @@ st.markdown(
                     <div class="wear-icon peach" aria-hidden="true">
                         <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
                     </div>
-                    <span class="wear-status">Coming soon</span>
+                    <span class="wear-status">Add below</span>
                 </div>
                 <h2>Add Clothes</h2>
-                <p>Bring your favorite pieces together in one place.</p>
+                <p>Upload and analyze clothing photos below.</p>
                 <div class="wear-card-note">Your collection starts here</div>
             </section>
             <section class="wear-card">
@@ -181,6 +190,60 @@ st.markdown(
     """,
     unsafe_allow_html=True,
 )
+
+st.subheader("Add Clothes")
+st.caption("Choose one photo per item. Each successful item is saved immediately.")
+uploaded_images = st.file_uploader(
+    "Clothing photos",
+    type=["jpg", "jpeg", "png", "webp"],
+    accept_multiple_files=True,
+)
+if st.button("Analyze and Save", type="primary"):
+    model_name = get_vision_model()
+    if not uploaded_images:
+        st.warning("Choose at least one clothing photo.")
+    elif not model_name:
+        st.warning("Choose a vision model in Settings first.")
+    else:
+        progress = st.progress(0, text="Preparing clothing photos...")
+        for index, uploaded_image in enumerate(uploaded_images, start=1):
+            image_path = UPLOADS_DIR / f"{uuid4().hex}{Path(uploaded_image.name).suffix.lower()}"
+            created = False
+            saved = False
+            try:
+                with image_path.open("xb") as image_file:
+                    created = True
+                    image_file.write(uploaded_image.getbuffer())
+                with Image.open(image_path) as image:
+                    image.verify()
+                details = analyze_clothing_image(image_path, model_name, get_categories())
+                save_clothing_item(
+                    str(image_path.relative_to(PROJECT_DIR)),
+                    details["category"],
+                    details["color"],
+                    details["style_description"],
+                )
+                saved = True
+            except (
+                OSError,
+                sqlite3.Error,
+                ConnectionError,
+                httpx.HTTPError,
+                ollama.RequestError,
+                ollama.ResponseError,
+                ValueError,
+                Image.DecompressionBombError,
+            ) as error:
+                st.error(f"Could not save {uploaded_image.name}: {error}")
+            finally:
+                if created and not saved:
+                    try:
+                        image_path.unlink()
+                    except OSError as cleanup_error:
+                        st.error(f"Could not remove the failed upload {image_path.name}: {cleanup_error}")
+            if saved:
+                st.success(f"Saved {uploaded_image.name} as {details['category']}.")
+            progress.progress(index / len(uploaded_images), text=f"Processed {index} of {len(uploaded_images)}")
 
 st.subheader("Settings")
 st.caption(
