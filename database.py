@@ -78,3 +78,36 @@ def set_vision_model(model: str) -> None:
                 """,
                 ("vision_model", model),
             )
+
+
+def get_categories() -> list[str]:
+    with closing(sqlite3.connect(DATABASE_PATH)) as connection:
+        rows = connection.execute("SELECT name FROM categories ORDER BY name").fetchall()
+    return [row[0] for row in rows]
+
+
+def save_clothing_item(
+    image_path: str, category: str, color: str, style_description: str
+) -> None:
+    if not all(value.strip() for value in (image_path, category, color, style_description)):
+        raise ValueError("Image path and clothing details must not be empty.")
+
+    with closing(sqlite3.connect(DATABASE_PATH)) as connection:
+        with connection:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                "SELECT name FROM categories WHERE name = ? COLLATE NOCASE",
+                (category.strip(),),
+            ).fetchone()
+            if row:
+                category = row[0]
+            else:
+                category = category.strip()
+                connection.execute("INSERT INTO categories (name) VALUES (?)", (category,))
+            connection.execute(
+                """
+                INSERT INTO clothes (image_path, category, color, style_description)
+                VALUES (?, ?, ?, ?)
+                """,
+                (image_path, category, color.strip(), style_description.strip()),
+            )
