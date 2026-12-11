@@ -8,5 +8,5 @@ if errorlevel 1 (
     exit /b 1
 )
 
-py -m streamlit run app.py
+py -m streamlit run app.py --server.address 127.0.0.1
 pause
