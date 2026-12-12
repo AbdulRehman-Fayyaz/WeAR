@@ -111,3 +111,108 @@ def save_clothing_item(
                 """,
                 (image_path, category, color.strip(), style_description.strip()),
             )
+
+
+def get_clothing_items(filter_name: str = "All Clothes") -> list[dict[str, object]]:
+    filters = {
+        "All Clothes": "",
+        "Clean Clothes Only": "WHERE clothes.in_laundry = 0",
+        "In Laundry Basket": "WHERE clothes.in_laundry = 1",
+    }
+    if filter_name not in filters:
+        raise ValueError(f"Unknown clothing filter: {filter_name}")
+
+    query = f"""
+        SELECT clothes.id, clothes.image_path, clothes.category, clothes.color,
+               clothes.style_description, clothes.wear_count, clothes.in_laundry,
+               COALESCE(categories.max_wears_before_laundry, 3)
+                   AS max_wears_before_laundry
+        FROM clothes
+        LEFT JOIN categories
+            ON categories.name = clothes.category COLLATE NOCASE
+        {filters[filter_name]}
+        ORDER BY clothes.category COLLATE NOCASE, clothes.id
+    """
+    with closing(sqlite3.connect(DATABASE_PATH)) as connection:
+        connection.row_factory = sqlite3.Row
+        rows = connection.execute(query).fetchall()
+    return [dict(row) for row in rows]
+
+
+def update_clothing_category(clothing_id: int, category: str) -> None:
+    if clothing_id < 1:
+        raise ValueError("Clothing item ID must be positive.")
+    category = category.strip()
+    if not category:
+        raise ValueError("Category cannot be empty.")
+
+    with closing(sqlite3.connect(DATABASE_PATH)) as connection:
+        with connection:
+            connection.execute("BEGIN IMMEDIATE")
+            existing = connection.execute(
+                "SELECT name FROM categories WHERE name = ? COLLATE NOCASE",
+                (category,),
+            ).fetchone()
+            if existing:
+                category = existing[0]
+            else:
+                connection.execute(
+                    "INSERT INTO categories (name) VALUES (?)", (category,)
+                )
+            result = connection.execute(
+                "UPDATE clothes SET category = ? WHERE id = ?",
+                (category, clothing_id),
+            )
+            if result.rowcount != 1:
+                raise ValueError(f"Clothing item {clothing_id} does not exist.")
+
+
+def increment_wear_count(clothing_id: int) -> None:
+    if clothing_id < 1:
+        raise ValueError("Clothing item ID must be positive.")
+    with closing(sqlite3.connect(DATABASE_PATH)) as connection:
+        with connection:
+            result = connection.execute(
+                """
+                UPDATE clothes
+                SET wear_count = wear_count + 1
+                WHERE id = ? AND in_laundry = 0
+                """,
+                (clothing_id,),
+            )
+            if result.rowcount != 1:
+                exists = connection.execute(
+                    "SELECT 1 FROM clothes WHERE id = ?", (clothing_id,)
+                ).fetchone()
+                if exists:
+                    raise ValueError("Items in the laundry basket cannot be marked worn.")
+                raise ValueError(f"Clothing item {clothing_id} does not exist.")
+
+
+def set_clothing_laundry_status(
+    clothing_id: int, in_laundry: bool, *, expected_status: bool | None = None
+) -> None:
+    if clothing_id < 1:
+        raise ValueError("Clothing item ID must be positive.")
+    with closing(sqlite3.connect(DATABASE_PATH)) as connection:
+        with connection:
+            status_condition = ""
+            parameters: tuple[int, ...] = (int(in_laundry), int(in_laundry), clothing_id)
+            if expected_status is not None:
+                status_condition = " AND in_laundry = ?"
+                parameters += (int(expected_status),)
+            result = connection.execute(
+                f"""
+                UPDATE clothes
+                SET in_laundry = ?, wear_count = CASE WHEN ? = 0 THEN 0 ELSE wear_count END
+                WHERE id = ?{status_condition}
+                """,
+                parameters,
+            )
+            if result.rowcount != 1:
+                exists = connection.execute(
+                    "SELECT 1 FROM clothes WHERE id = ?", (clothing_id,)
+                ).fetchone()
+                if exists:
+                    raise ValueError("This item's laundry status has changed. Refresh and try again.")
+                raise ValueError(f"Clothing item {clothing_id} does not exist.")
