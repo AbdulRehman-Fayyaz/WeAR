@@ -10,10 +10,14 @@ import streamlit as st
 from ai_helper import analyze_clothing_image, get_installed_models
 from database import (
     get_categories,
+    get_clothing_items,
     get_vision_model,
+    increment_wear_count,
     initialize_database,
     save_clothing_item,
+    set_clothing_laundry_status,
     set_vision_model,
+    update_clothing_category,
 )
 
 
@@ -157,10 +161,10 @@ st.markdown(
                     <div class="wear-icon" aria-hidden="true">
                         <svg viewBox="0 0 24 24"><path d="m8 4 4 2 4-2 4 4-3 3v8H7v-8L4 8l4-4Z"/><path d="M10 5a2 2 0 0 0 4 0"/></svg>
                     </div>
-                    <span class="wear-status">Coming soon</span>
+                    <span class="wear-status">Your items</span>
                 </div>
                 <h2>My Wardrobe</h2>
-                <p>See everything you own, neatly organized.</p>
+                <p>Browse your clothing, update categories, and track wear and laundry.</p>
                 <div class="wear-card-note">A home for your clothes</div>
             </section>
             <section class="wear-card">
@@ -244,6 +248,111 @@ if st.button("Analyze and Save", type="primary"):
             if saved:
                 st.success(f"Saved {uploaded_image.name} as {details['category']}.")
             progress.progress(index / len(uploaded_images), text=f"Processed {index} of {len(uploaded_images)}")
+
+st.subheader("My Wardrobe")
+filter_name = st.selectbox(
+    "Show",
+    ["All Clothes", "Clean Clothes Only", "In Laundry Basket"],
+    key="wardrobe_filter",
+)
+clothing_items = get_clothing_items(filter_name)
+if not clothing_items:
+    st.info("No clothing items match this filter yet.")
+else:
+    category_names = get_categories()
+    item_columns = st.columns(3)
+    for index, item in enumerate(clothing_items):
+        item_id = int(item["id"])
+        item_category = str(item["category"])
+        with item_columns[index % len(item_columns)]:
+            st.markdown(f"#### {item['color']} {item_category}")
+            stored_image = (PROJECT_DIR / str(item["image_path"])).resolve()
+            try:
+                stored_image.relative_to(UPLOADS_DIR.resolve())
+            except ValueError:
+                st.error("This item's saved image path is outside the uploads folder.")
+            else:
+                if stored_image.is_file():
+                    st.image(str(stored_image), use_container_width=True)
+                else:
+                    st.warning("The saved image file is missing from uploads.")
+
+            st.write(str(item["style_description"]))
+            wear_count = int(item["wear_count"])
+            wear_limit = int(item["max_wears_before_laundry"])
+            st.write(f"Worn: {wear_count} / {wear_limit}")
+            if wear_count >= wear_limit:
+                st.warning("Suggested: Move to laundry basket!")
+            if int(item["in_laundry"]):
+                st.info("In laundry basket")
+            else:
+                st.caption("Clean")
+
+            category_choices = sorted(
+                set(category_names + [item_category]), key=str.casefold
+            )
+            category_choices.append("Add a new category...")
+            category_widget_key = f"wardrobe_category_{item_id}"
+            selected_category = st.selectbox(
+                "Category",
+                category_choices,
+                index=category_choices.index(item_category),
+                key=category_widget_key,
+            )
+            if selected_category == "Add a new category...":
+                custom_category = st.text_input(
+                    "New category",
+                    key=f"wardrobe_new_category_{item_id}",
+                )
+                if st.button(
+                    "Save new category",
+                    key=f"save_category_{item_id}",
+                    disabled=not custom_category.strip(),
+                ):
+                    try:
+                        update_clothing_category(item_id, custom_category)
+                    except ValueError as error:
+                        st.error(str(error))
+                    else:
+                        st.rerun()
+            elif selected_category != item_category:
+                try:
+                    update_clothing_category(item_id, selected_category)
+                except ValueError as error:
+                    st.error(str(error))
+                else:
+                    st.rerun()
+
+            if int(item["in_laundry"]):
+                if st.button("Mark as Clean", key=f"mark_clean_{item_id}"):
+                    try:
+                        set_clothing_laundry_status(
+                            item_id, in_laundry=False, expected_status=True
+                        )
+                    except ValueError as error:
+                        st.error(str(error))
+                    else:
+                        st.rerun()
+            else:
+                wear_col, laundry_col = st.columns(2)
+                with wear_col:
+                    if st.button("+1 Wear", key=f"wear_{item_id}"):
+                        try:
+                            increment_wear_count(item_id)
+                        except ValueError as error:
+                            st.error(str(error))
+                        else:
+                            st.rerun()
+                with laundry_col:
+                    if st.button("Move to Laundry Basket", key=f"laundry_{item_id}"):
+                        try:
+                            set_clothing_laundry_status(
+                                item_id, in_laundry=True, expected_status=False
+                            )
+                        except ValueError as error:
+                            st.error(str(error))
+                        else:
+                            st.rerun()
 
 st.subheader("Settings")
 st.caption(
