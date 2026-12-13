@@ -6,4 +6,5 @@
 - Step 3: Added an Ollama model selector and saved vision model selection in the database.
 - Step 4: Added local multi-photo upload, vision analysis, and wardrobe storage. Restricted the Windows launcher to local connections.
 - Step 5: Added a filterable wardrobe grid with category editing, wear counts, and laundry controls.
+- Step 6: Added locally generated outfit suggestions using clean clothes in selected categories.
 
