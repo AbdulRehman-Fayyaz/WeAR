@@ -7,9 +7,10 @@ import ollama
 from PIL import Image
 import streamlit as st
 
-from ai_helper import analyze_clothing_image, get_installed_models
+from ai_helper import analyze_clothing_image, get_installed_models, suggest_outfit
 from database import (
     get_categories,
+    get_clean_clothes_for_categories,
     get_clothing_items,
     get_vision_model,
     increment_wear_count,
@@ -172,11 +173,11 @@ st.markdown(
                     <div class="wear-icon lavender" aria-hidden="true">
                         <svg viewBox="0 0 24 24"><path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3Z"/><path d="M19 15v4M17 17h4"/></svg>
                     </div>
-                    <span class="wear-status">Coming soon</span>
+                    <span class="wear-status">Explore below</span>
                 </div>
                 <h2>Outfit Suggestions</h2>
                 <p>Find fresh combinations from the pieces you already have.</p>
-                <div class="wear-card-note">A little inspiration awaits</div>
+                <div class="wear-card-note">Ideas from your clean clothes</div>
             </section>
             <section class="wear-card">
                 <div class="wear-card-top">
@@ -353,6 +354,82 @@ else:
                             st.error(str(error))
                         else:
                             st.rerun()
+
+st.subheader("Outfit Suggestions")
+selected_categories = st.multiselect(
+    "Categories to wear today",
+    get_categories(),
+    key="outfit_categories",
+)
+outfit_model = get_vision_model()
+st.caption("Uses the model selected in Settings. Clothing descriptions stay on your computer.")
+clean_items = get_clean_clothes_for_categories(selected_categories)
+available_categories = {item["category"].casefold() for item in clean_items}
+missing_categories = [
+    category for category in selected_categories
+    if category.casefold() not in available_categories
+]
+if missing_categories:
+    st.warning(f"No clean clothes available for: {', '.join(missing_categories)}.")
+
+if st.button("Suggest an Outfit", key="suggest_outfit"):
+    st.session_state.pop("outfit_suggestion", None)
+    if not selected_categories:
+        st.warning("Choose at least one category.")
+    elif missing_categories:
+        st.warning("Choose categories with clean clothes before requesting an outfit.")
+    elif not outfit_model:
+        st.warning("Choose an Ollama model in Settings first.")
+    else:
+        try:
+            with st.spinner("Ollama is choosing an outfit..."):
+                item_ids, explanation = suggest_outfit(
+                    clean_items, selected_categories, outfit_model
+                )
+            st.session_state["outfit_suggestion"] = {
+                "categories": list(selected_categories),
+                "model": outfit_model,
+                "inventory": clean_items,
+                "item_ids": item_ids,
+                "explanation": explanation,
+            }
+        except (
+            ConnectionError,
+            httpx.HTTPError,
+            ollama.RequestError,
+            ollama.ResponseError,
+            ValueError,
+        ) as error:
+            st.error(f"Could not suggest an outfit: {error}")
+
+suggestion = st.session_state.get("outfit_suggestion")
+if suggestion:
+    current_clean_items = get_clean_clothes_for_categories(selected_categories)
+    if (
+        suggestion["categories"] != selected_categories
+        or suggestion["model"] != outfit_model
+        or suggestion["inventory"] != current_clean_items
+    ):
+        st.session_state.pop("outfit_suggestion", None)
+        st.info("Your selection or wardrobe changed. Request a new outfit.")
+    else:
+        st.write(suggestion["explanation"])
+        items_by_id = {item["id"]: item for item in current_clean_items}
+        outfit_columns = st.columns(min(len(suggestion["item_ids"]), 3))
+        for index, item_id in enumerate(suggestion["item_ids"]):
+            item = items_by_id[item_id]
+            with outfit_columns[index % len(outfit_columns)]:
+                st.write(f"{item['color']} {item['category']}")
+                image_path = (PROJECT_DIR / item["image_path"]).resolve()
+                try:
+                    image_path.relative_to(UPLOADS_DIR.resolve())
+                except ValueError:
+                    st.error("This item's saved image path is outside the uploads folder.")
+                else:
+                    if image_path.is_file():
+                        st.image(str(image_path), use_container_width=True)
+                    else:
+                        st.warning("The saved image file is missing from uploads.")
 
 st.subheader("Settings")
 st.caption(
