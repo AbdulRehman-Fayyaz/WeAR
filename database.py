@@ -1,10 +1,19 @@
 from contextlib import closing
 from pathlib import Path
 import sqlite3
+from typing import TypedDict
 
 
 DATABASE_PATH = Path(__file__).resolve().parent / "wardrobe.db"
 DEFAULT_CATEGORIES = ("Shirt", "Pants", "Jacket", "Shoes")
+
+
+class OutfitItem(TypedDict):
+    id: int
+    category: str
+    color: str
+    style_description: str
+    image_path: str
 
 
 def _initialize_tables(connection: sqlite3.Connection) -> None:
@@ -84,6 +93,33 @@ def get_categories() -> list[str]:
     with closing(sqlite3.connect(DATABASE_PATH)) as connection:
         rows = connection.execute("SELECT name FROM categories ORDER BY name").fetchall()
     return [row[0] for row in rows]
+
+
+def get_clean_clothes_for_categories(categories: list[str]) -> list[OutfitItem]:
+    if not categories:
+        return []
+    placeholders = ", ".join("?" for _ in categories)
+    with closing(sqlite3.connect(DATABASE_PATH)) as connection:
+        connection.row_factory = sqlite3.Row
+        rows = connection.execute(
+            f"""
+            SELECT id, category, color, style_description, image_path
+            FROM clothes
+            WHERE in_laundry = 0 AND category COLLATE NOCASE IN ({placeholders})
+            ORDER BY id
+            """,
+            categories,
+        ).fetchall()
+    return [
+        OutfitItem(
+            id=row["id"],
+            category=row["category"],
+            color=row["color"],
+            style_description=row["style_description"],
+            image_path=row["image_path"],
+        )
+        for row in rows
+    ]
 
 
 def save_clothing_item(
