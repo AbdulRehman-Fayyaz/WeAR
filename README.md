@@ -27,3 +27,12 @@ all clothes, clean items, or the laundry basket. Choose an existing category or
 add a custom one; changes are saved in `wardrobe.db`. **+1 Wear** increments a
 clean item's wear count. **Move to Laundry Basket** marks it as in laundry.
 **Mark as Clean** removes it from the basket and resets its wear count to zero.
+
+## Get an outfit suggestion
+
+In **Outfit Suggestions**, select the categories you want and click **Suggest an
+Outfit**. WeAR sends the colors and descriptions of clean items in those
+categories to the local Ollama model selected in Settings, not their photos.
+The model picks one item per category and explains its choice. If a category
+has no clean clothes, add or clean an item before requesting a suggestion.
+Suggestions are temporary and are cleared when the selection or wardrobe changes.
