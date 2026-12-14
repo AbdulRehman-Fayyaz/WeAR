@@ -7,4 +7,5 @@
 - Step 4: Added local multi-photo upload, vision analysis, and wardrobe storage. Restricted the Windows launcher to local connections.
 - Step 5: Added a filterable wardrobe grid with category editing, wear counts, and laundry controls.
 - Step 6: Added locally generated outfit suggestions using clean clothes in selected categories.
+- Step 7: Added category renaming, laundry wear limits, and optional local AI re-analysis.
 
