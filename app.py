@@ -7,18 +7,23 @@ import ollama
 from PIL import Image
 import streamlit as st
 
-from ai_helper import analyze_clothing_image, get_installed_models, suggest_outfit
+from ai_helper import analyze_clothing_image, get_installed_models, matches_category, suggest_outfit
 from database import (
+    create_category,
     get_categories,
+    get_category_details,
     get_clean_clothes_for_categories,
+    get_clothing_descriptions,
     get_clothing_items,
     get_vision_model,
     increment_wear_count,
     initialize_database,
+    move_matching_item,
     save_clothing_item,
     set_clothing_laundry_status,
     set_vision_model,
     update_clothing_category,
+    update_category,
 )
 
 
@@ -251,6 +256,17 @@ if st.button("Analyze and Save", type="primary"):
             progress.progress(index / len(uploaded_images), text=f"Processed {index} of {len(uploaded_images)}")
 
 st.subheader("My Wardrobe")
+
+
+def save_wardrobe_category(item_id: int, widget_key: str) -> None:
+    selected = st.session_state[widget_key]
+    if selected != "Add a new category...":
+        try:
+            update_clothing_category(item_id, selected)
+        except (ValueError, sqlite3.Error) as error:
+            st.session_state[f"wardrobe_category_error_{item_id}"] = str(error)
+
+
 filter_name = st.selectbox(
     "Show",
     ["All Clothes", "Clean Clothes Only", "In Laundry Basket"],
@@ -294,11 +310,23 @@ else:
             )
             category_choices.append("Add a new category...")
             category_widget_key = f"wardrobe_category_{item_id}"
+            selected_before = st.session_state.get(category_widget_key)
+            if st.session_state.pop(f"reset_wardrobe_category_{item_id}", False) or (
+                selected_before is not None
+                and selected_before != item_category
+                and selected_before != "Add a new category..."
+            ):
+                st.session_state[category_widget_key] = item_category
+            category_error = st.session_state.pop(f"wardrobe_category_error_{item_id}", None)
+            if category_error:
+                st.error(f"Could not update category: {category_error}")
             selected_category = st.selectbox(
                 "Category",
                 category_choices,
                 index=category_choices.index(item_category),
                 key=category_widget_key,
+                on_change=save_wardrobe_category,
+                args=(item_id, category_widget_key),
             )
             if selected_category == "Add a new category...":
                 custom_category = st.text_input(
@@ -312,17 +340,11 @@ else:
                 ):
                     try:
                         update_clothing_category(item_id, custom_category)
-                    except ValueError as error:
+                    except (ValueError, sqlite3.Error) as error:
                         st.error(str(error))
                     else:
+                        st.session_state[f"reset_wardrobe_category_{item_id}"] = True
                         st.rerun()
-            elif selected_category != item_category:
-                try:
-                    update_clothing_category(item_id, selected_category)
-                except ValueError as error:
-                    st.error(str(error))
-                else:
-                    st.rerun()
 
             if int(item["in_laundry"]):
                 if st.button("Mark as Clean", key=f"mark_clean_{item_id}"):
@@ -463,3 +485,123 @@ else:
             key="vision_model_selection",
             on_change=save_model_selection,
         )
+
+st.subheader("Manage Categories")
+st.caption("Rename categories or change how many wears are suggested before washing.")
+category_notice = st.session_state.pop("category_notice", None)
+if category_notice:
+    st.success(category_notice["message"])
+    for error in category_notice["errors"]:
+        st.warning(error)
+
+for category in get_category_details():
+    category_id = category["id"]
+    with st.form(f"edit_category_{category_id}"):
+        st.write(category["name"])
+        name_column, limit_column = st.columns(2)
+        with name_column:
+            category_name = st.text_input("Category name", value=category["name"])
+        with limit_column:
+            wear_limit = st.number_input(
+                "Wears before laundry",
+                min_value=1,
+                value=max(1, category["max_wears_before_laundry"]),
+                step=1,
+            )
+        if st.form_submit_button("Save category"):
+            try:
+                update_category(category_id, category_name, int(wear_limit))
+            except (ValueError, sqlite3.Error) as error:
+                st.error(f"Could not update category: {error}")
+            else:
+                st.session_state["category_notice"] = {
+                    "message": "Category and wear limit saved.",
+                    "errors": [],
+                }
+                st.rerun()
+
+
+def reanalyze_category(category_id: int, category_name: str) -> tuple[int, list[str]]:
+    model_name = get_vision_model()
+    if not model_name:
+        return 0, ["Choose a local Ollama model in Settings before re-analysis."]
+    items = get_clothing_descriptions()
+    items = [
+        item for item in items
+        if item["category"] is None or item["category"].casefold() != category_name.casefold()
+    ]
+    if not items:
+        return 0, []
+    errors = []
+    moved = 0
+    progress = st.progress(0, text="Re-analyzing existing clothes...")
+    for index, item in enumerate(items, start=1):
+        try:
+            if matches_category(item, category_name, model_name):
+                if move_matching_item(item, category_id, category_name):
+                    moved += 1
+                else:
+                    errors.append(f"Item {item['id']} changed during re-analysis and was skipped.")
+        except (ConnectionError, httpx.RequestError) as error:
+            errors.append(
+                f"Could not contact Ollama for item {item['id']}: {error}. "
+                f"Stopped with {len(items) - index} item(s) unchecked; retry when Ollama is running."
+            )
+            break
+        except (
+            httpx.HTTPStatusError,
+            ollama.RequestError,
+            ollama.ResponseError,
+            sqlite3.Error,
+            ValueError,
+        ) as error:
+            errors.append(f"Item {item['id']} could not be re-analyzed: {error}")
+        progress.progress(index / len(items), text=f"Checked {index} of {len(items)} items")
+    return moved, errors
+
+
+with st.form("create_category", clear_on_submit=True):
+    new_category_name = st.text_input("New category name")
+    new_wear_limit = st.number_input("Wear limit for new category", min_value=1, value=3, step=1)
+    reanalyze_new = st.checkbox(
+        "Re-analyze existing clothes to see if any fit into this new category?"
+    )
+    create_submitted = st.form_submit_button("Create category")
+
+if create_submitted:
+    try:
+        new_category_id = create_category(new_category_name, int(new_wear_limit))
+    except (ValueError, sqlite3.Error) as error:
+        st.error(f"Could not create category: {error}")
+    else:
+        errors = []
+        message = f"Category '{new_category_name.strip()}' created."
+        if reanalyze_new:
+            try:
+                moved, errors = reanalyze_category(new_category_id, new_category_name.strip())
+                message += f" Moved {moved} item(s)."
+            except sqlite3.Error as error:
+                errors = [f"Could not load clothes for re-analysis: {error}"]
+        st.session_state["category_notice"] = {"message": message, "errors": errors}
+        st.rerun()
+
+with st.expander("Re-analyze clothes for an existing category"):
+    reanalysis_categories = get_category_details()
+    if reanalysis_categories:
+        names_by_id = {category["id"]: category["name"] for category in reanalysis_categories}
+        target_id = st.selectbox(
+            "Target category",
+            list(names_by_id),
+            format_func=lambda category_id: names_by_id[category_id],
+        )
+        if st.button("Re-analyze clothes"):
+            try:
+                moved, errors = reanalyze_category(target_id, names_by_id[target_id])
+            except sqlite3.Error as error:
+                st.error(f"Could not load clothes for re-analysis: {error}")
+            else:
+                st.session_state["category_notice"] = {
+                    "message": f"Re-analysis finished. Moved {moved} item(s).",
+                    "errors": errors,
+                }
+                st.rerun()
