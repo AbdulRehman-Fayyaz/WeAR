@@ -16,6 +16,19 @@ class OutfitItem(TypedDict):
     image_path: str
 
 
+class Category(TypedDict):
+    id: int
+    name: str
+    max_wears_before_laundry: int
+
+
+class ClothingDescription(TypedDict):
+    id: int
+    category: str | None
+    color: str | None
+    style_description: str | None
+
+
 def _initialize_tables(connection: sqlite3.Connection) -> None:
     connection.execute(
         """
@@ -93,6 +106,100 @@ def get_categories() -> list[str]:
     with closing(sqlite3.connect(DATABASE_PATH)) as connection:
         rows = connection.execute("SELECT name FROM categories ORDER BY name").fetchall()
     return [row[0] for row in rows]
+
+
+def get_category_details() -> list[Category]:
+    with closing(sqlite3.connect(DATABASE_PATH)) as connection:
+        rows = connection.execute(
+            "SELECT id, name, max_wears_before_laundry FROM categories ORDER BY name"
+        ).fetchall()
+    return [
+        Category(id=row[0], name=row[1], max_wears_before_laundry=row[2])
+        for row in rows
+    ]
+
+
+def create_category(name: str, wear_limit: int) -> int:
+    name = name.strip()
+    if not name or wear_limit < 1:
+        raise ValueError("Enter a category name and a wear limit of at least 1.")
+    with closing(sqlite3.connect(DATABASE_PATH)) as connection:
+        with connection:
+            connection.execute("BEGIN IMMEDIATE")
+            if connection.execute(
+                "SELECT 1 FROM categories WHERE name = ? COLLATE NOCASE", (name,)
+            ).fetchone():
+                raise ValueError("A category with this name already exists.")
+            cursor = connection.execute(
+                "INSERT INTO categories (name, max_wears_before_laundry) VALUES (?, ?)",
+                (name, wear_limit),
+            )
+            category_id = cursor.lastrowid
+            if category_id is None:
+                raise ValueError("Could not determine the new category ID.")
+            return category_id
+
+
+def update_category(category_id: int, name: str, wear_limit: int) -> None:
+    name = name.strip()
+    if not name or wear_limit < 1:
+        raise ValueError("Enter a category name and a wear limit of at least 1.")
+    with closing(sqlite3.connect(DATABASE_PATH)) as connection:
+        with connection:
+            connection.execute("BEGIN IMMEDIATE")
+            existing = connection.execute(
+                "SELECT name FROM categories WHERE id = ?", (category_id,)
+            ).fetchone()
+            if not existing:
+                raise ValueError("This category no longer exists.")
+            old_name = existing[0]
+            if connection.execute(
+                "SELECT 1 FROM categories WHERE id != ? AND "
+                "(name = ? COLLATE NOCASE OR name = ? COLLATE NOCASE)",
+                (category_id, name, old_name),
+            ).fetchone():
+                raise ValueError("A conflicting category already exists.")
+            connection.execute(
+                "UPDATE categories SET name = ?, max_wears_before_laundry = ? WHERE id = ?",
+                (name, wear_limit, category_id),
+            )
+            connection.execute(
+                "UPDATE clothes SET category = ? WHERE category = ? COLLATE NOCASE",
+                (name, old_name),
+            )
+
+
+def get_clothing_descriptions() -> list[ClothingDescription]:
+    with closing(sqlite3.connect(DATABASE_PATH)) as connection:
+        rows = connection.execute(
+            "SELECT id, category, color, style_description FROM clothes ORDER BY id"
+        ).fetchall()
+    return [
+        ClothingDescription(id=row[0], category=row[1], color=row[2], style_description=row[3])
+        for row in rows
+    ]
+
+
+def move_matching_item(
+    item: ClothingDescription, category_id: int, category_name: str
+) -> bool:
+    with closing(sqlite3.connect(DATABASE_PATH)) as connection:
+        with connection:
+            connection.execute("BEGIN IMMEDIATE")
+            category = connection.execute(
+                "SELECT name FROM categories WHERE id = ?", (category_id,)
+            ).fetchone()
+            if not category or category[0] != category_name:
+                raise ValueError("The target category changed during re-analysis.")
+            result = connection.execute(
+                """
+                UPDATE clothes SET category = ?
+                WHERE id = ? AND category IS ? AND color IS ? AND style_description IS ?
+                """,
+                (category_name, item["id"], item["category"], item["color"],
+                 item["style_description"]),
+            )
+            return result.rowcount == 1
 
 
 def get_clean_clothes_for_categories(categories: list[str]) -> list[OutfitItem]:
