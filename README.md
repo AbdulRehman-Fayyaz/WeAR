@@ -36,3 +36,16 @@ categories to the local Ollama model selected in Settings, not their photos.
 The model picks one item per category and explains its choice. If a category
 has no clean clothes, add or clean an item before requesting a suggestion.
 Suggestions are temporary and are cleared when the selection or wardrobe changes.
+
+## Manage categories
+
+Under **Settings**, use **Manage Categories** to rename a category or change its
+wear limit. Renaming also updates the category on its existing clothes. Create
+new categories with a name and a positive wear limit.
+
+Optionally re-analyze existing clothes when creating a category, or retry from
+**Re-analyze clothes for an existing category**. The selected local Ollama
+model checks each item's saved description and color, including items in laundry;
+photos are not sent. Clear matches move to the target category immediately.
+AI can make mistakes, so check the results in **My Wardrobe**. Failed or
+changed items are reported and can be retried.
