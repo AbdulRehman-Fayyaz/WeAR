@@ -49,3 +49,13 @@ model checks each item's saved description and color, including items in laundry
 photos are not sent. Clear matches move to the target category immediately.
 AI can make mistakes, so check the results in **My Wardrobe**. Failed or
 changed items are reported and can be retried.
+
+## Reset the app
+
+At the bottom of **Settings**, confirm the warning and select **Clear All Data &
+Reset App**. This permanently deletes wardrobe records and all files in
+`uploads/`, restores the starter categories and `llava` model setting, and
+clears the current session. No backup is created. If the reset reports an
+error, some files may already have been deleted; resolve the error and retry.
+Files in external backups or sync services are not removed, and this is not a
+secure erase of storage.
