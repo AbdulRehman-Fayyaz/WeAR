@@ -1,10 +1,13 @@
 from contextlib import closing
+import os
 from pathlib import Path
 import sqlite3
+import stat
 from typing import TypedDict
 
 
 DATABASE_PATH = Path(__file__).resolve().parent / "wardrobe.db"
+UPLOADS_DIR = Path(__file__).resolve().parent / "uploads"
 DEFAULT_CATEGORIES = ("Shirt", "Pants", "Jacket", "Shoes")
 
 
@@ -78,6 +81,44 @@ def initialize_database() -> None:
         with connection:
             connection.execute("BEGIN IMMEDIATE")
             _initialize_tables(connection)
+
+
+def clear_all_data() -> None:
+    if UPLOADS_DIR.is_symlink() or (
+        UPLOADS_DIR.exists() and _is_reparse_point(UPLOADS_DIR)
+    ):
+        raise OSError("The uploads folder must not be a symbolic link or junction.")
+
+    with closing(sqlite3.connect(DATABASE_PATH)) as connection:
+        with connection:
+            connection.execute("BEGIN IMMEDIATE")
+            for table in ("clothes", "categories", "settings"):
+                connection.execute(f"DELETE FROM {table}")
+            _initialize_tables(connection)
+            if UPLOADS_DIR.exists():
+                visited_directories = []
+                for root, directories, files in os.walk(
+                    UPLOADS_DIR, topdown=True, onerror=_raise_walk_error
+                ):
+                    directory = Path(root)
+                    visited_directories.append(directory)
+                    for name in directories:
+                        child = directory / name
+                        if child.is_symlink() or _is_reparse_point(child):
+                            raise OSError(f"Cannot reset linked upload directory: {child}")
+                    for name in files:
+                        (directory / name).unlink()
+                for directory in reversed(visited_directories[1:]):
+                    directory.rmdir()
+
+
+def _is_reparse_point(path: Path) -> bool:
+    attributes = getattr(path.lstat(), "st_file_attributes", 0)
+    return bool(attributes & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0))
+
+
+def _raise_walk_error(error: OSError) -> None:
+    raise error
 
 
 def get_vision_model() -> str | None:
