@@ -9,6 +9,8 @@ import streamlit as st
 
 from ai_helper import analyze_clothing_image, get_installed_models, matches_category, suggest_outfit
 from database import (
+    UPLOADS_DIR,
+    clear_all_data,
     create_category,
     get_categories,
     get_category_details,
@@ -28,7 +30,6 @@ from database import (
 
 
 PROJECT_DIR = Path(__file__).resolve().parent
-UPLOADS_DIR = PROJECT_DIR / "uploads"
 UPLOADS_DIR.mkdir(exist_ok=True)
 
 st.set_page_config(page_title="WeAR Wardrobe", page_icon="W", layout="wide")
@@ -203,10 +204,13 @@ st.markdown(
 
 st.subheader("Add Clothes")
 st.caption("Choose one photo per item. Each successful item is saved immediately.")
+if "upload_widget_version" not in st.session_state:
+    st.session_state["upload_widget_version"] = uuid4().hex
 uploaded_images = st.file_uploader(
     "Clothing photos",
     type=["jpg", "jpeg", "png", "webp"],
     accept_multiple_files=True,
+    key=f"clothing_photos_{st.session_state['upload_widget_version']}",
 )
 if st.button("Analyze and Save", type="primary"):
     model_name = get_vision_model()
@@ -605,3 +609,22 @@ with st.expander("Re-analyze clothes for an existing category"):
                     "errors": errors,
                 }
                 st.rerun()
+
+st.subheader("Reset App")
+st.warning(
+    "This permanently deletes all wardrobe records and uploaded files, and restores "
+    "the starter categories and model setting. No backup is created."
+)
+confirm_reset = st.checkbox("I understand that all wardrobe data and uploaded files will be deleted.")
+if st.button("Clear All Data & Reset App", disabled=not confirm_reset):
+    try:
+        clear_all_data()
+    except (OSError, sqlite3.Error) as error:
+        st.error(
+            f"Reset could not be completed: {error}. Some files may already have "
+            "been deleted. Fix the problem and try again."
+        )
+    else:
+        st.session_state.clear()
+        st.session_state["upload_widget_version"] = uuid4().hex
+        st.rerun()
